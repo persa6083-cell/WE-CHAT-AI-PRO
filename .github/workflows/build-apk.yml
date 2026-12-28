@@ -27,15 +27,42 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Ensure Android SDK licenses and API 37 platform
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Using Android SDK at: $SDK_ROOT"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found on runner."
+            exit 1
+          fi
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$SDK_ROOT/tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-37" > /dev/null 2>&1 || echo "::warning::Could not pre-install platforms;android-37 via sdkmanager."
+          else
+            echo "::warning::sdkmanager not found; relying on pre-installed SDK packages."
+          fi
+
       - name: Restore google-services.json from secret if provided
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "google-services.json restored from secret."
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > /tmp/gs.json
+            if python3 -m json.tool /tmp/gs.json > /dev/null 2>&1; then
+              cp /tmp/gs.json app/google-services.json
+              echo "google-services.json restored and validated."
+            else
+              echo "::warning::GOOGLE_SERVICES_JSON secret is not valid JSON; skipping it."
+            fi
+            rm -f /tmp/gs.json
           elif [ ! -f app/google-services.json ]; then
-            echo "::warning::GOOGLE_SERVICES_JSON secret not set and app/google-services.json missing. Building with safe fallback."
+            echo "::warning::GOOGLE_SERVICES_JSON secret not set and app/google-services.json missing."
           fi
 
       - name: Restore release keystore from secret if provided
@@ -47,7 +74,7 @@ jobs:
             echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "Release keystore decoded."
           else
-            echo "::warning::SIGNING_KEYSTORE_BASE64 not set; will fall back to CI debug APK build."
+            echo "::warning::SIGNING_KEYSTORE_BASE64 not set; will build debug APK."
           fi
 
       - name: Ensure CI debug keystore exists when needed
@@ -65,7 +92,7 @@ jobs:
             echo "Generated temporary CI debug.keystore."
           fi
 
-      - name: Build release APK and AAB (or debug APK fallback if signing secrets missing)
+      - name: Build APK & AAB
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -79,11 +106,30 @@ jobs:
           fi
 
           if [ -n "$KEYSTORE_PATH" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            $GRADLE_CMD assembleRelease bundleRelease --stacktrace --no-daemon
+            TASKS="assembleRelease bundleRelease"
           else
             echo "::warning::Signing credentials incomplete; building debug APK safely."
-            $GRADLE_CMD assembleDebug --stacktrace --no-daemon
+            TASKS="assembleDebug"
           fi
+
+          set +e
+          $GRADLE_CMD $TASKS --no-daemon --no-configuration-cache 2>&1 | tee gradle-build.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== SHORT ERROR SUMMARY ==="
+            grep -n -C 8 "What went wrong\|FAILURE:\|Execution failed\|error:\|e: " gradle-build.log | tail -n 60 || tail -n 60 gradle-build.log
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: gradle-build.log
+          if-no-files-found: ignore
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
