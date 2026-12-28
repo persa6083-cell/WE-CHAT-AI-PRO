@@ -9,6 +9,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.app.isFirebaseConfigured
 import com.example.data.model.UserSession
@@ -17,6 +20,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -97,7 +101,7 @@ object AuthManager {
         val clientId = try {
             context.getString(R.string.default_web_client_id)
         } catch (_: Exception) {
-            onAuthError("إعداد Google Sign-In غير مكتمل في هذه النسخة.")
+            onAuthError("إعداد Google Sign-In غير مكتمل (default_web_client_id غير موجود).")
             return
         }
         val credentialManager = CredentialManager.create(context)
@@ -116,7 +120,7 @@ object AuthManager {
                     if (user != null) {
                         onAuthSuccess(user.toUserSession())
                     } else {
-                        onAuthError("لم يتم استلام بيانات الحساب.")
+                        onAuthError("لم يتم استلام بيانات الحساب من Google.")
                     }
                 } else {
                     onAuthError("نوع بيانات الاعتماد غير مدعوم.")
@@ -124,6 +128,18 @@ object AuthManager {
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 onAuthCancelled()
+            } catch (e: NoCredentialException) {
+                Log.w(TAG, "No Google credential available: ${e.message}", e)
+                onAuthError("لم يتم العثور على حساب Google جاهز على هذا الجهاز. أضف حساب Google من إعدادات الهاتف ثم أعد المحاولة.")
+            } catch (e: GetCredentialProviderConfigurationException) {
+                Log.e(TAG, "Credential provider unavailable: ${e.message}", e)
+                onAuthError("خدمات Google Play غير متوفرة أو تحتاج إلى تحديث لتسجيل الدخول.")
+            } catch (e: GetCredentialException) {
+                Log.e(TAG, "CredentialManager error: ${e.type} - ${e.message}", e)
+                onAuthError("تعذر تسجيل الدخول بحساب Google. تأكد أن النسخة موقعة بمفتاح SHA-1 المسجل في Firebase وأن خدمات Google Play محدثة.")
+            } catch (e: FirebaseAuthException) {
+                Log.e(TAG, "Firebase Auth error: ${e.errorCode} - ${e.message}", e)
+                onAuthError("تعذر تأكيد حساب Google مع Firebase (${e.errorCode}). تحقق من تفعيل Google Sign-In وبصمة SHA-1.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

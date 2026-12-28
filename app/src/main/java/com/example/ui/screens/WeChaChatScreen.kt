@@ -253,9 +253,16 @@ fun WeChaChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+    LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    LaunchedEffect(messages.lastOrNull()?.text?.length) {
+        val last = messages.lastOrNull()
+        if (last != null && last.isStreaming) {
+            listState.scrollToItem(messages.lastIndex)
         }
     }
 

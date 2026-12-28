@@ -26,9 +26,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "WeChaAiService"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 12_000L
+private const val FALLBACK_TIMEOUT_MS = 25_000L
 private const val IMAGE_TIMEOUT_MS = 60_000L
+private const val MAX_HISTORY_MESSAGES = 10
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -187,6 +188,13 @@ object WeChaPersona {
 
 class WeChaAiService(private val context: Context) {
 
+    @Volatile
+    private var cachedUserKey: String? = null
+    @Volatile
+    private var cachedFastModel: GenerativeModel? = null
+    @Volatile
+    private var cachedPowerModel: GenerativeModel? = null
+
     private fun createTextModel(
         modelName: String,
         level: ThinkingLevel,
@@ -203,11 +211,46 @@ class WeChaAiService(private val context: Context) {
         }
     )
 
+    private fun getModelPair(userName: String?): Pair<GenerativeModel, GenerativeModel> {
+        val key = userName?.trim().orEmpty()
+        val fast = cachedFastModel
+        val power = cachedPowerModel
+        if (cachedUserKey == key && fast != null && power != null) {
+            return fast to power
+        }
+        val newFast = createTextModel(
+            modelName = "gemini-3.5-flash-lite",
+            level = ThinkingLevel.MINIMAL,
+            userName = userName
+        )
+        val newPower = createTextModel(
+            modelName = "gemini-4-hydrogen",
+            level = ThinkingLevel.LOW,
+            userName = userName
+        )
+        cachedUserKey = key
+        cachedFastModel = newFast
+        cachedPowerModel = newPower
+        return newFast to newPower
+    }
+
+    private fun needsHeavyModel(prompt: String, hasAttachedImage: Boolean): Boolean {
+        if (hasAttachedImage) return true
+        val p = prompt.trim().lowercase()
+        if (p.length > 260) return true
+        return p.contains("برمج") || p.contains("كود") || p.contains("code") ||
+            p.contains("معادلة") || p.contains("تحليل مفصل") || p.contains("مقال طويل") ||
+            p.contains("بالتفصيل الممل") || p.contains("خوارزمية")
+    }
+
     private val imageModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-nano-banana-2.1",
             generationConfig = generationConfig {
                 responseModalities = listOf(ResponseModality.IMAGE)
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
             }
         )
     }
@@ -229,18 +272,12 @@ class WeChaAiService(private val context: Context) {
 
     private suspend fun <T> runWithFallback(
         userName: String?,
+        preferPowerModel: Boolean,
         block: suspend (GenerativeModel) -> T
     ): T {
-        val primary = createTextModel(
-            modelName = "gemini-4-hydrogen",
-            level = ThinkingLevel.LOW,
-            userName = userName
-        )
-        val fallback = createTextModel(
-            modelName = "gemini-3.5-flash-lite",
-            level = ThinkingLevel.MINIMAL,
-            userName = userName
-        )
+        val (fastModel, powerModel) = getModelPair(userName)
+        val primary = if (preferPowerModel) powerModel else fastModel
+        val fallback = if (preferPowerModel) fastModel else powerModel
         try {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
@@ -270,7 +307,7 @@ class WeChaAiService(private val context: Context) {
 
         val chatHistory: List<Content> = historyMessages
             .filter { !it.isError && !it.isGeneratingImage && it.text.isNotBlank() }
-            .takeLast(16)
+            .takeLast(MAX_HISTORY_MESSAGES)
             .map { msg ->
                 val roleStr = if (msg.role == MessageRole.USER) "user" else "model"
                 content(roleStr) { text(msg.text) }
@@ -283,7 +320,8 @@ class WeChaAiService(private val context: Context) {
             text(userPrompt.ifBlank { "اشرح لي هذه الصورة بالتفصيل." })
         }
 
-        return runWithFallback(userName = userName) { model ->
+        val preferPower = needsHeavyModel(userPrompt, attachedBitmap != null)
+        return runWithFallback(userName = userName, preferPowerModel = preferPower) { model ->
             val chat = model.startChat(history = chatHistory)
             val buffer = StringBuilder()
             chat.sendMessageStream(userContent).collect { chunk ->

@@ -111,6 +111,7 @@ fun GoogleSignInSheet(
                         },
                         onAuthCancelled = {
                             isLoading = false
+                            errorText = "تم إلغاء تسجيل الدخول أو رفضته خدمات Google. إذا لم تقم بالإلغاء بنفسك، فتأكد أن هذه النسخة موقّعة بمفتاح SHA-1 المسجّل في Firebase."
                         }
                     )
                 },
