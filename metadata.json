@@ -1,0 +1,6 @@
+{
+  "name": "WE CHA AI",
+  "description": "مساعد ذكي عربي متكامل للمحادثة، إنشاء وتعديل الصور، الصوت، والطقس المباشر مع مزامنة سحابية آمنة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

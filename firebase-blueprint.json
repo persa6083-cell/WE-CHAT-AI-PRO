@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A user's saved chat conversation metadata synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Conversation title displayed in the side drawer (1..120 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated whenever a new message is added."
+        }
+      },
+      "required": ["title", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single message within a user's conversation.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["USER", "MODEL"],
+          "description": "Speaker role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content (up to 50000 chars)."
+        },
+        "hasImage": {
+          "type": "boolean",
+          "description": "Whether this message contained an attached or generated image."
+        },
+        "hasError": {
+          "type": "boolean",
+          "description": "Whether this message represents an error notice."
+        },
+        "hasRefusal": {
+          "type": "boolean",
+          "description": "Whether this message represents a safety refusal."
+        },
+        "imageCaption": {
+          "type": "string",
+          "description": "Short caption describing the generated or attached image."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["role", "text", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-owned conversation metadata isolated by auth UID."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's conversation, isolated by auth UID."
+    }
+  }
+}
