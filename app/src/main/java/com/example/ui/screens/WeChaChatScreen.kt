@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,10 +80,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -278,7 +282,12 @@ fun WeChaChatScreen(
                 showSettingsScreen = false
                 openWeatherFlow()
             },
-            onClearGuestHistory = { viewModel.clearGuestHistory() }
+            onClearGuestHistory = { viewModel.clearGuestHistory() },
+            onCopyText = { txt ->
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("WE CHA AI", txt))
+                viewModel.showMessage(context.getString(R.string.copied))
+            }
         )
         if (showSignInSheet) {
             GoogleSignInSheet(
@@ -344,7 +353,12 @@ fun WeChaChatScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                Column(modifier = Modifier.fillMaxWidth().background(PureWhite)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(PureWhite)
+                        .statusBarsPadding()
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -366,13 +380,15 @@ fun WeChaChatScreen(
                             )
                         }
 
-                        // Center: small W logo + WE CHA AI
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WeChaGlowingLogo(size = 28.dp, animateGlow = false)
-                            WeChaWordmark(fontSize = 18.sp)
+                        // Center: small W logo + WE CHA AI ordered strictly LTR
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WeChaGlowingLogo(size = 28.dp, animateGlow = false)
+                                WeChaWordmark(fontSize = 18.sp)
+                            }
                         }
 
                         // End (Left in RTL): New Chat icon

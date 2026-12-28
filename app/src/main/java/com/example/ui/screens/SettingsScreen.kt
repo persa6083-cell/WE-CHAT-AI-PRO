@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Notifications
@@ -45,10 +46,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.app.getCurrentDebugAppCheckToken
 import com.example.data.local.PreferencesStore
 import com.example.data.model.UserSession
 import com.example.ui.components.WeChaGlowingLogo
@@ -81,10 +85,13 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onOpenWeather: () -> Unit,
-    onClearGuestHistory: () -> Unit
+    onClearGuestHistory: () -> Unit,
+    onCopyText: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
+    val context = LocalContext.current
+    val debugAppCheckToken = remember { getCurrentDebugAppCheckToken(context) }
     val remaining = (PreferencesStore.DAILY_IMAGE_LIMIT - imagesUsedToday).coerceAtLeast(0)
     val progress = (imagesUsedToday.toFloat() / PreferencesStore.DAILY_IMAGE_LIMIT).coerceIn(0f, 1f)
 
@@ -327,6 +334,57 @@ fun SettingsScreen(
                             fontSize = 14.sp,
                             color = TextPrimary
                         )
+                    }
+                }
+
+                // Debug-only App Check token helper for sideloaded Debug APKs
+                if (debugAppCheckToken != null) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = WeChaOrangeSoft,
+                        border = BorderStroke(1.dp, WeChaOrange.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "رمز Debug App Check (نسخة الاختبار)",
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "إذا كنت تختبر نسخة Debug APK على الهاتف، انسخ هذا الرمز وأضفه في Firebase Console ← App Check ← Manage debug tokens.",
+                                fontFamily = CairoFontFamily,
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                            OutlinedButton(
+                                onClick = { onCopyText(debugAppCheckToken) },
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, WeChaOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = PureWhite,
+                                    contentColor = WeChaOrange
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_copy_debug_token_button")
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "نسخ رمز Debug App Check",
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                 }
 

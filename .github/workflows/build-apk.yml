@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -27,10 +27,9 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Ensure Android SDK licenses and API 37 platform
+      - name: Accept Android SDK licenses
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          echo "Using Android SDK at: $SDK_ROOT"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
             echo "::error::Android SDK directory not found on runner."
             exit 1
@@ -43,9 +42,6 @@ jobs:
           fi
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --install "platform-tools" "platforms;android-37" > /dev/null 2>&1 || echo "::warning::Could not pre-install platforms;android-37 via sdkmanager."
-          else
-            echo "::warning::sdkmanager not found; relying on pre-installed SDK packages."
           fi
 
       - name: Restore google-services.json from secret if provided
@@ -74,7 +70,7 @@ jobs:
             echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "Release keystore decoded."
           else
-            echo "::warning::SIGNING_KEYSTORE_BASE64 not set; will build debug APK."
+            echo "No release keystore secret provided; building debug APK & AAB."
           fi
 
       - name: Ensure CI debug keystore exists when needed
@@ -101,15 +97,13 @@ jobs:
             chmod +x ./gradlew
             GRADLE_CMD="./gradlew"
           else
-            echo "gradlew not found in repo; using pre-configured Gradle CLI."
             GRADLE_CMD="gradle"
           fi
 
           if [ -n "$KEYSTORE_PATH" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             TASKS="assembleRelease bundleRelease"
           else
-            echo "::warning::Signing credentials incomplete; building debug APK safely."
-            TASKS="assembleDebug"
+            TASKS="assembleDebug bundleDebug"
           fi
 
           set +e

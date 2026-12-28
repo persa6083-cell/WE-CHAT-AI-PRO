@@ -502,7 +502,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         throw e
                     } catch (e: Exception) {
                         Log.e(TAG, "Image generation/edit failed", e)
-                        val errText = "تعذر تنفيذ الصورة الآن: ${e.localizedMessage ?: "حدث خطأ مؤقت، حاول مجدداً."}"
+                        val errText = formatAiErrorMessage(
+                            raw = e.localizedMessage.orEmpty(),
+                            fallback = "تعذر تنفيذ الصورة الآن: حدث خطأ مؤقت، حاول مجدداً.",
+                            prefix = "تعذر تنفيذ الصورة الآن: "
+                        )
                         val errMsg = UiMessage(
                             id = modelMsgId,
                             conversationId = convId,
@@ -559,11 +563,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Streaming chat failed", e)
+                    val friendly = formatAiErrorMessage(
+                        raw = e.localizedMessage.orEmpty(),
+                        fallback = "تعذر الاتصال بـ WE CHA AI حالياً. تأكد من الإنترنت وحاول مجدداً."
+                    )
                     val errMsg = UiMessage(
                         id = modelMsgId,
                         conversationId = convId,
                         role = MessageRole.MODEL,
-                        text = e.localizedMessage ?: "تعذر الاتصال بـ WE CHA AI حالياً. تأكد من الإنترنت وحاول مجدداً.",
+                        text = friendly,
                         createdAtMillis = System.currentTimeMillis(),
                         isError = true
                     )
@@ -710,6 +718,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     isUpdate = isUpdate
                 )
             }
+        }
+    }
+
+    private fun formatAiErrorMessage(
+        raw: String,
+        fallback: String,
+        prefix: String = ""
+    ): String {
+        val isAppCheckError = raw.contains("App Check", ignoreCase = true) ||
+            raw.contains("attestation", ignoreCase = true)
+        return if (isAppCheckError) {
+            "رمز الأمان (Firebase App Check) غير مسجل لهذه النسخة.\n\nإذا كنت تستخدم نسخة Debug APK خارج المعاينة، انسخ رمز Debug Token من الزر بالأسفل وأضفه في Firebase Console ← App Check ← Manage debug tokens ثم أعد المحاولة."
+        } else if (raw.isBlank()) {
+            fallback
+        } else {
+            "$prefix$raw"
         }
     }
 }

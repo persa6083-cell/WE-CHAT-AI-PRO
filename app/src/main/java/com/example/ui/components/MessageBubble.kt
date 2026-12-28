@@ -30,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.app.getCurrentDebugAppCheckToken
 import com.example.data.model.MessageRole
 import com.example.data.model.UiMessage
 import com.example.data.model.WeatherSnapshot
@@ -76,6 +79,14 @@ fun MessageBubble(
     modifier: Modifier = Modifier
 ) {
     val isUser = message.role == MessageRole.USER
+    val context = LocalContext.current
+    val debugAppCheckToken = remember(message.isError, message.text) {
+        if (message.isError && message.text.contains("App Check", ignoreCase = true)) {
+            getCurrentDebugAppCheckToken(context)
+        } else {
+            null
+        }
+    }
     val timeLabel = remember(message.createdAtMillis) {
         SimpleDateFormat("h:mm a", Locale("ar")).format(Date(message.createdAtMillis))
     }
@@ -254,6 +265,34 @@ fun MessageBubble(
                                 lineHeight = 24.sp,
                                 style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.ContentOrRtl)
                             )
+                            if (debugAppCheckToken != null) {
+                                OutlinedButton(
+                                    onClick = { onCopyText(debugAppCheckToken) },
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, WeChaOrange),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = PureWhite,
+                                        contentColor = WeChaOrange
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("copy_app_check_token_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = "نسخ رمز Debug App Check",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "نسخ رمز Debug App Check",
+                                        fontFamily = CairoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
                         }
 
                         if (message.isStreaming) {
